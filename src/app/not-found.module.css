@@ -1,0 +1,44 @@
+.page {
+  min-height: calc(100vh - 68px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.card {
+  background: white;
+  border: 2px solid var(--fg);
+  border-radius: 28px;
+  box-shadow: 10px 10px 0 var(--fg);
+  padding: 56px 48px;
+  max-width: 460px;
+  width: 100%;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.icon {
+  font-family: 'Outfit', sans-serif;
+  font-size: 5rem;
+  font-weight: 800;
+  color: var(--yellow);
+  -webkit-text-stroke: 3px var(--fg);
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.title {
+  font-size: 1.8rem;
+  color: var(--fg);
+}
+
+.sub {
+  font-size: 0.95rem;
+  color: var(--muted-fg);
+  line-height: 1.65;
+  max-width: 320px;
+}
