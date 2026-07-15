@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import { useSession } from 'next-auth/react'
+import { useAuth } from '@/lib/auth-context'
 import { useAuthModal } from '@/lib/auth-modal-context'
 import styles from './PricingClient.module.css'
 
@@ -57,7 +57,7 @@ const FAQS = [
 export default function PricingClient() {
   const [yearly,    setYearly]    = useState(false)
   const [openFaq,   setOpenFaq]   = useState<number | null>(null)
-  const { data: session }         = useSession()
+  const { user }                  = useAuth()
   const { open }                  = useAuthModal()
 
   const monthlyPrice = 9.99
@@ -65,11 +65,10 @@ export default function PricingClient() {
   const perMonth     = parseFloat((yearlyPrice / 12).toFixed(2))
 
   const handleProClick = () => {
-    if (!session) {
+    if (!user) {
       open('/pricing')
+      return
     }
-    // In production: redirect to Stripe checkout
-    // For now shows an alert
     alert('Stripe integration coming soon! This is where checkout would open.')
   }
 
@@ -181,7 +180,7 @@ export default function PricingClient() {
               )}
 
               <button className={`${styles.planBtn} ${styles.planBtnPro}`} onClick={handleProClick}>
-                {session ? 'Upgrade to Pro →' : 'Get Started Free →'}
+                {user ? 'Upgrade to Pro →' : 'Get Started Free →'}
               </button>
 
               <p className={styles.planNote}>No credit card required to start</p>

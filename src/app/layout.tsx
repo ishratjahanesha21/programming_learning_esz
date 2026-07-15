@@ -1,23 +1,20 @@
 import type { Metadata } from 'next'
 import '@/styles/globals.css'
-import { SessionProvider } from 'next-auth/react'
-// import { auth } from '@/auth'
 import Navbar from '@/components/layout/Navbar'
 import AuthModal from '@/components/auth/AuthModal'
 import { AuthModalProvider } from '@/lib/auth-modal-context'
+import { AuthProvider } from '@/lib/auth-context'
 
 export const metadata: Metadata = {
   title: 'Esz — Learn to Code',
   description: 'The most approachable programming learning platform. Tutorials, live compiler, and structured courses — all free.',
 }
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  // const session = await auth()
-
   return (
     <html lang="en">
       <head>
@@ -27,13 +24,13 @@ export default async function RootLayout({
         />
       </head>
       <body>
-        <SessionProvider>
+        <AuthProvider>
           <AuthModalProvider>
             <Navbar />
             <AuthModal />
             {children}
           </AuthModalProvider>
-        </SessionProvider>
+        </AuthProvider>
       </body>
     </html>
   )

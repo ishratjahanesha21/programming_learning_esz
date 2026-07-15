@@ -1,15 +1,14 @@
 'use client'
-import Image from 'next/image'
 import Link from 'next/link'
-import { signOut } from 'next-auth/react'
 import { useState } from 'react'
-import type { User } from 'next-auth'
+import { useAuth } from '@/lib/auth-context'
+import type { ApiUser, ApiEnrollment, ApiCertificate } from '@/lib/api'
 import styles from './ProfileClient.module.css'
 
 interface Props {
-  user?:        User
-  enrollments:  any[]
-  progressMap:  Record<string, number>
+  user:        ApiUser
+  enrollments: ApiEnrollment[]
+  certificates: ApiCertificate[]
   stats: {
     enrolledCourses:  number
     completedLessons: number
@@ -17,15 +16,14 @@ interface Props {
     quizzesPassed:    number
     totalQuizzes:     number
   }
-  certificates:  any[]
-  searchHistory: any[]
 }
 
-type Tab = 'courses' | 'certificates' | 'history'
+type Tab = 'courses' | 'certificates'
 
 export default function ProfileClient({
-  user, enrollments, progressMap, stats, certificates, searchHistory,
+  user, enrollments, certificates, stats,
 }: Props) {
+  const { logout } = useAuth()
   const [tab, setTab] = useState<Tab>('courses')
 
   return (
@@ -34,25 +32,13 @@ export default function ProfileClient({
 
         {/* ── Left sidebar ── */}
         <aside className={styles.aside}>
-
-          {/* Avatar card */}
           <div className={styles.avatarCard}>
-            {user?.image ? (
-              <Image
-                src={user.image}
-                alt={user.name ?? ''}
-                width={88} height={88}
-                className={styles.avatar}
-              />
-            ) : (
-              <div className={styles.avatarFallback}>
-                {(user?.name ?? 'U')[0].toUpperCase()}
-              </div>
-            )}
-            <h2 className={styles.userName}>{user?.name ?? 'Learner'}</h2>
-            <p className={styles.userEmail}>{user?.email}</p>
+            <div className={styles.avatarFallback}>
+              {user.name[0].toUpperCase()}
+            </div>
+            <h2 className={styles.userName}>{user.name}</h2>
+            <p className={styles.userEmail}>{user.email}</p>
 
-            {/* Real stats strip */}
             <div className={styles.statsStrip}>
               <div className={styles.stripItem}>
                 <span className={styles.stripN}>{stats.enrolledCourses}</span>
@@ -72,13 +58,12 @@ export default function ProfileClient({
 
             <button
               className={`btn-ghost ${styles.signOutBtn}`}
-              onClick={() => signOut({ callbackUrl: '/' })}
+              onClick={logout}
             >
               🚪 Sign Out
             </button>
           </div>
 
-          {/* Quiz summary card */}
           <div className={styles.quizCard}>
             <h3 className={styles.quizCardTitle}>Quiz Performance</h3>
             {stats.totalQuizzes === 0 ? (
@@ -105,12 +90,10 @@ export default function ProfileClient({
             )}
           </div>
 
-          {/* Nav links */}
           <nav className={styles.navCard}>
             {([
               ['courses',      '📚 My Courses'],
               ['certificates', '🏆 Certificates'],
-              ['history',      '🔍 Search History'],
             ] as [Tab, string][]).map(([key, label]) => (
               <button
                 key={key}
@@ -147,9 +130,9 @@ export default function ProfileClient({
                 </div>
               ) : (
                 <div className={styles.coursesGrid}>
-                  {enrollments.map((enrollment: any) => {
-                    const course  = enrollment.courses
-                    const pct     = progressMap[course.id] ?? 0
+                  {enrollments.map((enrollment) => {
+                    const course  = enrollment.course
+                    const pct     = enrollment.progress_percent ?? 0
                     const isDone  = pct >= 100
 
                     return (
@@ -158,7 +141,6 @@ export default function ProfileClient({
                         href={`/courses/${course.slug}`}
                         className={styles.courseCard}
                       >
-                        {/* Banner */}
                         <div
                           className={styles.courseBanner}
                           style={{
@@ -174,7 +156,6 @@ export default function ProfileClient({
                           )}
                         </div>
 
-                        {/* Body */}
                         <div className={styles.courseBody}>
                           <span
                             className={styles.courseTag}
@@ -184,7 +165,6 @@ export default function ProfileClient({
                           </span>
                           <p className={styles.courseTitle}>{course.title}</p>
 
-                          {/* Progress bar */}
                           <div className={styles.progressRow}>
                             <div className={styles.progressBar}>
                               <div
@@ -207,7 +187,6 @@ export default function ProfileClient({
                 </div>
               )}
               <br />
-              {/* Explore more */}
               <div className={styles.exploreCard}>
                 <div className={styles.exploreIcon}>🚀</div>
                 <div>
@@ -242,15 +221,15 @@ export default function ProfileClient({
                 </div>
               ) : (
                 <div className={styles.certsGrid}>
-                  {certificates.map((cert: any) => (
+                  {certificates.map((cert) => (
                     <div key={cert.id} className={styles.certCard}>
                       <div className={styles.certIcon}>🏆</div>
                       <div className={styles.certBody}>
                         <h3 className={styles.certTitle}>
-                          {cert.courses?.title}
+                          {cert.course_title}
                         </h3>
                         <p className={styles.certLang}>
-                          {cert.courses?.language}
+                          {cert.course_language}
                         </p>
                         <p className={styles.certDate}>
                           Issued{' '}
@@ -261,44 +240,10 @@ export default function ProfileClient({
                       </div>
                       <div className={styles.certDevicon}>
                         <i
-                          className={`devicon-${cert.courses?.devicon}-plain colored`}
+                          className={`devicon-${cert.course_devicon}-plain colored`}
                           style={{ fontSize: '2.8rem' }}
                         />
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Tab: Search History ── */}
-          {tab === 'history' && (
-            <div>
-              <div className={styles.sectionHead}>
-                <div className="sec-label">🔍 Recent</div>
-                <h1 className={styles.title}>Search History</h1>
-              </div>
-
-              {searchHistory.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <div className={styles.emptyIcon}>🔍</div>
-                  <h3 className={styles.emptyTitle}>No searches yet</h3>
-                  <p className={styles.emptySub}>
-                    Your recent searches will appear here.
-                  </p>
-                </div>
-              ) : (
-                <div className={styles.historyList}>
-                  {searchHistory.map((item: any, i: number) => (
-                    <div key={i} className={styles.historyItem}>
-                      <span className={styles.historyIcon}>🔍</span>
-                      <span className={styles.historyQuery}>{item.query}</span>
-                      <span className={styles.historyDate}>
-                        {new Date(item.searched_at).toLocaleDateString('en-US', {
-                          month: 'short', day: 'numeric'
-                        })}
-                      </span>
                     </div>
                   ))}
                 </div>

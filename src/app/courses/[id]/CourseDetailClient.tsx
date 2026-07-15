@@ -1,19 +1,22 @@
 'use client'
 import Link from 'next/link'
-import Image from 'next/image'
 import { useState } from 'react'
-import type { User } from 'next-auth'
+import { useAuth } from '@/lib/auth-context'
+import { useAuthModal } from '@/lib/auth-modal-context'
+import { apiEnrollCourse, ApiCourseDetail } from '@/lib/api'
 import styles from './CourseDetailClient.module.css'
 
 interface Props {
-  course: any
-  user?:  User
+  course: ApiCourseDetail
 }
 
-export default function CourseDetailClient({ course, user }: Props) {
-  // All chapters open by default
+export default function CourseDetailClient({ course }: Props) {
+  const { user, token } = useAuth()
+  const { open } = useAuthModal()
+  const [enrolling, setEnrolling] = useState(false)
+
   const [openChapters, setOpenChapters] = useState<Set<string>>(
-    new Set(course.chapters?.map((ch: any) => ch.id) ?? [])
+    new Set(course.chapters?.map((ch) => ch.id) ?? [])
   )
 
   const toggleChapter = (id: string) => {
@@ -25,15 +28,33 @@ export default function CourseDetailClient({ course, user }: Props) {
   }
 
   const totalLessons = course.chapters?.reduce(
-    (acc: number, ch: any) => acc + (ch.lessons?.length ?? 0), 0
+    (acc, ch) => acc + (ch.lessons?.length ?? 0), 0
   ) ?? 0
 
-  // Find first lesson for "Start Learning" button
   const firstLesson = course.chapters?.[0]?.lessons?.[0]
+
+  const handleEnroll = async () => {
+    if (!user || !token) {
+      open(`/courses/${course.slug}`)
+      return
+    }
+    setEnrolling(true)
+    try {
+      await apiEnrollCourse(course.slug, token)
+      if (firstLesson) {
+        window.location.href = `/courses/${course.slug}/lessons/${firstLesson.id}`
+      }
+    } catch {
+      if (firstLesson) {
+        window.location.href = `/courses/${course.slug}/lessons/${firstLesson.id}`
+      }
+    } finally {
+      setEnrolling(false)
+    }
+  }
 
   return (
     <main className={styles.page}>
-
       {/* Breadcrumb */}
       <div className={styles.breadcrumb}>
         <Link href="/" className={styles.bcLink}>Home</Link>
@@ -44,10 +65,8 @@ export default function CourseDetailClient({ course, user }: Props) {
       </div>
 
       <div className={styles.layout}>
-
         {/* ── Main ── */}
         <div className={styles.main}>
-
           {/* Hero banner */}
           <div className={styles.heroCard}>
             <div
@@ -94,8 +113,8 @@ export default function CourseDetailClient({ course, user }: Props) {
           <div className={styles.card}>
             <h2 className={styles.cardTitle}>What you&apos;ll learn</h2>
             <div className={styles.topicsGrid}>
-              {course.chapters?.flatMap((ch: any) =>
-                ch.lessons?.map((lesson: any) => (
+              {course.chapters?.flatMap((ch) =>
+                ch.lessons?.map((lesson) => (
                   <div key={lesson.id} className={styles.topicItem}>
                     <span className={styles.topicCheck}>✓</span>
                     <span>{lesson.title}</span>
@@ -113,14 +132,12 @@ export default function CourseDetailClient({ course, user }: Props) {
             </p>
 
             <div className={styles.curriculum}>
-              {course.chapters?.map((chapter: any, chIdx: number) => {
+              {course.chapters?.map((chapter, chIdx) => {
                 const isOpen    = openChapters.has(chapter.id)
                 const lessons   = chapter.lessons ?? []
 
                 return (
                   <div key={chapter.id} className={styles.chapter}>
-
-                    {/* Chapter header */}
                     <button
                       className={styles.chapterBtn}
                       onClick={() => toggleChapter(chapter.id)}
@@ -144,10 +161,9 @@ export default function CourseDetailClient({ course, user }: Props) {
                       </span>
                     </button>
 
-                    {/* Lessons */}
                     {isOpen && (
                       <div className={styles.lessonList}>
-                        {lessons.map((lesson: any, idx: number) => {
+                        {lessons.map((lesson, idx) => {
                           const isFree = lesson.is_free_preview || lesson.position === 1
                           return (
                             <Link
@@ -194,43 +210,44 @@ export default function CourseDetailClient({ course, user }: Props) {
 
         {/* ── Sidebar ── */}
         <div className={styles.sidebar}>
-
-          {/* Welcome + Start */}
           <div className={styles.welcomeCard}>
-            <div className={styles.welcomeTop}>
-              {user?.image ? (
-                <Image
-                  src={user.image}
-                  alt={user.name ?? ''}
-                  width={48} height={48}
-                  className={styles.userAvatar}
-                />
-              ) : (
-                <div className={styles.userAvatarFallback}>
-                  {(user?.name ?? 'U')[0].toUpperCase()}
+            {user ? (
+              <>
+                <div className={styles.welcomeTop}>
+                  <div className={styles.userAvatarFallback}>
+                    {user.name[0].toUpperCase()}
+                  </div>
+                  <div>
+                    <p className={styles.welcomeLabel}>Welcome back,</p>
+                    <p className={styles.welcomeName}>
+                      {user.name.split(' ')[0]}!
+                    </p>
+                  </div>
                 </div>
-              )}
-              <div>
-                <p className={styles.welcomeLabel}>Welcome back,</p>
-                <p className={styles.welcomeName}>
-                  {user?.name?.split(' ')[0] ?? 'Learner'}!
-                </p>
-              </div>
-            </div>
 
-            {firstLesson ? (
-              <Link
-                href={`/courses/${course.slug}/lessons/${firstLesson.id}`}
-                className={`btn-candy ${styles.startBtn}`}
-              >
-                ▶ Start Learning
-                <span className={styles.arrowCircle}>→</span>
-              </Link>
+                {firstLesson ? (
+                  <Link
+                    href={`/courses/${course.slug}/lessons/${firstLesson.id}`}
+                    className={`btn-candy ${styles.startBtn}`}
+                  >
+                    ▶ Start Learning
+                    <span className={styles.arrowCircle}>→</span>
+                  </Link>
+                ) : (
+                  <button className={`btn-candy ${styles.startBtn}`} onClick={handleEnroll}>
+                    ▶ Start Learning
+                    <span className={styles.arrowCircle}>→</span>
+                  </button>
+                )}
+              </>
             ) : (
-              <button className={`btn-candy ${styles.startBtn}`}>
-                ▶ Start Learning
-                <span className={styles.arrowCircle}>→</span>
-              </button>
+              <>
+                <h3 className={styles.welcomeName}>Ready to learn?</h3>
+                <p className={styles.welcomeLabel}>Sign in to start this course</p>
+                <button className={`btn-candy ${styles.startBtn}`} onClick={() => open(`/courses/${course.slug}`)}>
+                  Sign In to Start →
+                </button>
+              </>
             )}
           </div>
 
@@ -250,7 +267,7 @@ export default function CourseDetailClient({ course, user }: Props) {
             ))}
             <div className={`${styles.statRow} ${styles.statLast}`}>
               <span className={styles.statLabel}>Access</span>
-              <span className={styles.statValGreen}>✓ Enrolled</span>
+              <span className={styles.statValGreen}>✓ Free Preview</span>
             </div>
           </div>
 

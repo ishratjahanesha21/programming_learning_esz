@@ -1,48 +1,64 @@
 'use client'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { markLessonComplete, enrollUser, saveQuizAttempt } from '@/lib/db'
-import type { User } from 'next-auth'
-import type { DBLesson, DBQuiz, DBQuestion } from '@/lib/db'
+import { useAuth } from '@/lib/auth-context'
+import { useAuthModal } from '@/lib/auth-modal-context'
+import {
+  apiGetLesson, apiCompleteLesson, apiSubmitQuiz,
+  ApiLesson, ApiCourseDetail, ApiQuizQuestion,
+} from '@/lib/api'
 import styles from './LessonClient.module.css'
 
 interface Props {
-  lesson:           DBLesson
-  course:           any
-  quiz:             DBQuiz | null
-  user?:            User
-  allLessons:       DBLesson[]
-  completedLessons: string[]
-  prevLesson:       DBLesson | null
-  nextLesson:       DBLesson | null
+  lesson:           ApiLesson
+  course:           ApiCourseDetail
+  allLessons:       ApiLesson[]
+  prevLesson:       ApiLesson | null
+  nextLesson:       ApiLesson | null
   courseSlug:       string
-  isPro:            boolean;
 }
 
 export default function LessonClient({
-  lesson, course, quiz, user,
-  allLessons, completedLessons,
-  prevLesson, nextLesson, courseSlug,isPro
+  lesson, course, allLessons, prevLesson, nextLesson, courseSlug,
 }: Props) {
   const router  = useRouter()
-  const [done,  setDone]  = useState(completedLessons.includes(lesson.id))
+  const { user, token } = useAuth()
+  const { open } = useAuthModal()
+  const [done,  setDone]  = useState(false)
   const [showQuiz, setShowQuiz] = useState(false)
+  const [quiz, setQuiz] = useState<any>(null)
+  const [completedIds, setCompletedIds] = useState<Set<string>>(new Set())
 
-  // ── Mark complete ──────────────────────────────────────
+  // Check if this is a free lesson
+  const isFree = lesson.is_free_preview || lesson.position === 1
+
+  // Fetch quiz if exists
+  useEffect(() => {
+    if (!token) return
+    apiGetLesson(lesson.id, token).then((data) => {
+      if (data.quiz) setQuiz(data.quiz)
+    }).catch(() => {})
+  }, [lesson.id, token])
+
   const handleMarkComplete = async () => {
-    if (!user?.id) return
-    await enrollUser(user.id, course.id)
-    await markLessonComplete(user.id, lesson.id, course.id)
-    setDone(true)
-    if (nextLesson) {
-      router.push(`/courses/${courseSlug}/lessons/${nextLesson.id}`)
+    if (!user?.id || !token) {
+      open(`/courses/${courseSlug}/lessons/${lesson.id}`)
+      return
     }
+    try {
+      await apiCompleteLesson(courseSlug, lesson.id, token)
+      setDone(true)
+      setCompletedIds((prev) => new Set(prev).add(lesson.id))
+      if (nextLesson) {
+        router.push(`/courses/${courseSlug}/lessons/${nextLesson.id}`)
+      }
+    } catch {}
   }
 
-  // ── Progress percent ───────────────────────────────────
+  // Calculate completed from local state
   const progressPct = Math.round(
-    (completedLessons.length / (allLessons.length || 1)) * 100
+    (completedIds.size / (allLessons.length || 1)) * 100
   )
 
   return (
@@ -65,7 +81,7 @@ export default function LessonClient({
         </div>
 
         <div className={styles.lessonList}>
-          {allLessons.map((l: DBLesson, i: number) => (
+          {allLessons.map((l, i) => (
             <Link
               key={l.id}
               href={`/courses/${courseSlug}/lessons/${l.id}`}
@@ -73,7 +89,7 @@ export default function LessonClient({
             >
               <span className={styles.sideNum}>{String(i + 1).padStart(2, '0')}</span>
               <span className={styles.sideTitle}>{l.title}</span>
-              {completedLessons.includes(l.id) && (
+              {completedIds.has(l.id) && (
                 <span className={styles.sideCheck}>✓</span>
               )}
             </Link>
@@ -95,88 +111,103 @@ export default function LessonClient({
           <h1 className={styles.lessonTitle}>{lesson.title}</h1>
         </div>
 
+        {/* Pro gate notice */}
+        {!isFree && !user && (
+          <div className={styles.quizTeaser}>
+            <div className={styles.quizTeaserIcon}>🔒</div>
+            <div>
+              <h3 className={styles.quizTeaserTitle}>This lesson requires login</h3>
+              <p className={styles.quizTeaserSub}>Sign in to access this lesson content</p>
+            </div>
+            <button className="btn-candy" onClick={() => open(`/courses/${courseSlug}/lessons/${lesson.id}`)}>
+              Sign In →
+            </button>
+          </div>
+        )}
+
         {/* Content */}
-        <div className={styles.contentCard}>
-          <div className={styles.lessonContent}>
-            {lesson.content?.split('\n').map((para: string, i: number) =>
-              para.trim() ? <p key={i}>{para}</p> : <br key={i} />
+        {(isFree || user) && (
+          <div className={styles.contentCard}>
+            <div className={styles.lessonContent}>
+              {lesson.content?.split('\n').map((para, i) =>
+                para.trim() ? <p key={i}>{para}</p> : <br key={i} />
+              )}
+            </div>
+
+            {lesson.code_example && (
+              <div className={styles.codeWrap}>
+                <div className={styles.codeBar}>
+                  <span className={styles.codeDot} style={{ background: '#ff5f57' }} />
+                  <span className={styles.codeDot} style={{ background: '#ffbd2e' }} />
+                  <span className={styles.codeDot} style={{ background: '#28c840' }} />
+                  <span className={styles.codeLabel}>
+                    {lesson.code_language ?? 'code'}
+                  </span>
+                </div>
+                <pre className={styles.codeBlock}>
+                  <code>{lesson.code_example}</code>
+                </pre>
+              </div>
             )}
           </div>
-
-          {/* Code example */}
-          {lesson.code_example && (
-            <div className={styles.codeWrap}>
-              <div className={styles.codeBar}>
-                <span className={styles.codeDot} style={{ background: '#ff5f57' }} />
-                <span className={styles.codeDot} style={{ background: '#ffbd2e' }} />
-                <span className={styles.codeDot} style={{ background: '#28c840' }} />
-                <span className={styles.codeLabel}>
-                  {lesson.code_language ?? 'code'}
-                </span>
-              </div>
-              <pre className={styles.codeBlock}>
-                <code>{lesson.code_example}</code>
-              </pre>
-            </div>
-          )}
-        </div>
+        )}
 
         {/* Quiz section */}
-        {quiz && !showQuiz && (
+        {quiz && !showQuiz && user && (
           <div className={styles.quizTeaser}>
             <div className={styles.quizTeaserIcon}>🧩</div>
             <div>
               <h3 className={styles.quizTeaserTitle}>{quiz.title}</h3>
               <p className={styles.quizTeaserSub}>
-                {quiz.quiz_questions?.length} questions · Pass score: {quiz.pass_score}%
+                {quiz.questions?.length} questions · Pass score: {quiz.pass_score}%
               </p>
             </div>
-            <button
-              className="btn-candy"
-              onClick={() => setShowQuiz(true)}
-            >
+            <button className="btn-candy" onClick={() => setShowQuiz(true)}>
               Take Quiz →
             </button>
           </div>
         )}
 
         {/* Quiz component */}
-        {quiz && showQuiz && (
+        {quiz && showQuiz && token && (
           <QuizSection
+            lessonId={lesson.id}
             quiz={quiz}
-            userId={user?.id ?? ''}
+            token={token}
             onDone={() => setShowQuiz(false)}
           />
         )}
 
         {/* Navigation */}
-        <div className={styles.navRow}>
-          {prevLesson ? (
-            <Link
-              href={`/courses/${courseSlug}/lessons/${prevLesson.id}`}
-              className="btn-ghost"
-            >
-              ← Previous
-            </Link>
-          ) : <div />}
+        {(isFree || user) && (
+          <div className={styles.navRow}>
+            {prevLesson ? (
+              <Link
+                href={`/courses/${courseSlug}/lessons/${prevLesson.id}`}
+                className="btn-ghost"
+              >
+                ← Previous
+              </Link>
+            ) : <div />}
 
-          <button
-            className={`btn-candy ${done ? styles.btnDone : ''}`}
-            onClick={handleMarkComplete}
-            disabled={done}
-          >
-            {done ? '✓ Completed' : nextLesson ? 'Mark Complete & Continue →' : 'Mark as Complete ✓'}
-          </button>
-
-          {nextLesson && (
-            <Link
-              href={`/courses/${courseSlug}/lessons/${nextLesson.id}`}
-              className="btn-ghost"
+            <button
+              className={`btn-candy ${done ? styles.btnDone : ''}`}
+              onClick={handleMarkComplete}
+              disabled={done}
             >
-              Next →
-            </Link>
-          )}
-        </div>
+              {done ? '✓ Completed' : nextLesson ? 'Mark Complete & Continue →' : 'Mark as Complete ✓'}
+            </button>
+
+            {nextLesson && (
+              <Link
+                href={`/courses/${courseSlug}/lessons/${nextLesson.id}`}
+                className="btn-ghost"
+              >
+                Next →
+              </Link>
+            )}
+          </div>
+        )}
       </main>
     </div>
   )
@@ -184,83 +215,67 @@ export default function LessonClient({
 
 // ── Quiz Component ─────────────────────────────────────────
 function QuizSection({
-  quiz, userId, onDone,
+  lessonId, quiz, token, onDone,
 }: {
-  quiz: DBQuiz; userId: string; onDone: () => void
+  lessonId: string; quiz: any; token: string; onDone: () => void
 }) {
   const [answers,   setAnswers]   = useState<Record<string, string>>({})
   const [submitted, setSubmitted] = useState(false)
-  const [score,     setScore]     = useState(0)
+  const [result,    setResult]    = useState<any>(null)
 
   const handleSubmit = async () => {
-    let correct = 0
-    quiz.quiz_questions.forEach((q: DBQuestion) => {
-      if (answers[q.id] === q.correct_option) correct++
-    })
-    const pct    = Math.round((correct / quiz.quiz_questions.length) * 100)
-    const passed = pct >= quiz.pass_score
-    setScore(pct)
-    setSubmitted(true)
-    if (userId) {
-      await saveQuizAttempt(userId, quiz.id, pct, passed, answers)
-    }
+    try {
+      const res = await apiSubmitQuiz(lessonId, answers, token)
+      setResult(res)
+      setSubmitted(true)
+    } catch {}
   }
 
-  if (submitted) {
-    const passed = score >= quiz.pass_score
+  if (submitted && result) {
     return (
       <div className={styles.quizResult}>
-        <div className={styles.quizResultIcon}>{passed ? '🎉' : '😅'}</div>
+        <div className={styles.quizResultIcon}>{result.passed ? '🎉' : '😅'}</div>
         <h3 className={styles.quizResultTitle}>
-          {passed ? 'You passed!' : 'Not quite — try again'}
+          {result.passed ? 'You passed!' : 'Not quite — try again'}
         </h3>
         <div className={styles.quizScore}>
-          <span className={styles.quizScoreNum}>{score}%</span>
+          <span className={styles.quizScoreNum}>{result.score}%</span>
           <span className={styles.quizScoreLabel}>
-            {passed ? `Pass ✓ (needed ${quiz.pass_score}%)` : `Needed ${quiz.pass_score}%`}
+            {result.passed ? `Pass ✓` : `Needed ${quiz.pass_score}%`}
           </span>
         </div>
 
-        {/* Show correct answers */}
         <div className={styles.quizReview}>
-          {quiz.quiz_questions.map((q: DBQuestion) => {
-            const userAns    = answers[q.id]
-            const isCorrect  = userAns === q.correct_option
-            return (
-              <div
-                key={q.id}
-                className={`${styles.reviewItem} ${isCorrect ? styles.reviewCorrect : styles.reviewWrong}`}
-              >
-                <p className={styles.reviewQ}>{q.question}</p>
-                <p className={styles.reviewA}>
-                  Your answer: <strong>
-                    {q[`option_${userAns}` as keyof DBQuestion] as string ?? 'Not answered'}
-                  </strong>
-                  {!isCorrect && (
-                    <> · Correct: <strong>
-                      {q[`option_${q.correct_option}` as keyof DBQuestion] as string}
-                    </strong></>
-                  )}
-                </p>
-                {q.explanation && (
-                  <p className={styles.reviewExp}>{q.explanation}</p>
+          {result.review?.map((r: any) => (
+            <div
+              key={r.question_id}
+              className={`${styles.reviewItem} ${r.is_correct ? styles.reviewCorrect : styles.reviewWrong}`}
+            >
+              <p className={styles.reviewQ}>{r.question}</p>
+              <p className={styles.reviewA}>
+                Your answer: <strong>{r.user_answer.toUpperCase()}</strong>
+                {!r.is_correct && (
+                  <> · Correct: <strong>{r.correct_answer.toUpperCase()}</strong></>
                 )}
-              </div>
-            )
-          })}
+              </p>
+              {r.explanation && (
+                <p className={styles.reviewExp}>{r.explanation}</p>
+              )}
+            </div>
+          ))}
         </div>
 
         <div className={styles.quizActions}>
-          {!passed && (
+          {!result.passed && (
             <button
               className="btn-ghost"
-              onClick={() => { setSubmitted(false); setAnswers({}) }}
+              onClick={() => { setSubmitted(false); setAnswers({}); setResult(null) }}
             >
               Try again
             </button>
           )}
           <button className="btn-candy" onClick={onDone}>
-            {passed ? 'Continue learning →' : 'Back to lesson'}
+            {result.passed ? 'Continue learning →' : 'Back to lesson'}
           </button>
         </div>
       </div>
@@ -271,10 +286,10 @@ function QuizSection({
     <div className={styles.quiz}>
       <h3 className={styles.quizTitle}>{quiz.title}</h3>
       <p className={styles.quizSub}>
-        {quiz.quiz_questions.length} questions · Pass with {quiz.pass_score}%
+        {quiz.questions?.length} questions · Pass with {quiz.pass_score}%
       </p>
 
-      {quiz.quiz_questions.map((q: DBQuestion, qi: number) => (
+      {quiz.questions?.map((q: ApiQuizQuestion, qi: number) => (
         <div key={q.id} className={styles.question}>
           <p className={styles.questionText}>
             <span className={styles.questionNum}>Q{qi + 1}.</span> {q.question}
@@ -295,7 +310,7 @@ function QuizSection({
                 />
                 <span className={styles.optionLetter}>{opt.toUpperCase()}</span>
                 <span className={styles.optionText}>
-                  {q[`option_${opt}` as keyof DBQuestion] as string}
+                  {q[`option_${opt}` as keyof ApiQuizQuestion] as string}
                 </span>
               </label>
             ))}
@@ -306,7 +321,7 @@ function QuizSection({
       <button
         className="btn-candy"
         onClick={handleSubmit}
-        disabled={Object.keys(answers).length < quiz.quiz_questions.length}
+        disabled={Object.keys(answers).length < (quiz.questions?.length || 0)}
       >
         Submit Quiz →
       </button>

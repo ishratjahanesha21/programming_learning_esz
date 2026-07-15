@@ -1,6 +1,5 @@
-import { auth } from '@/auth'
 import { redirect, notFound } from 'next/navigation'
-import { getCourseBySlug } from '@/lib/db'
+import { apiGetCourse } from '@/lib/api'
 import CourseDetailClient from './CourseDetailClient'
 
 interface Props {
@@ -8,20 +7,14 @@ interface Props {
 }
 
 export default async function CourseDetailPage({ params }: Props) {
-  // Auth guard — must be logged in
-  const session = await auth()
-  if (!session) {
-    redirect(`/login?callbackUrl=/courses/${params.id}`)
+  let course
+  try {
+    course = await apiGetCourse(params.id)
+  } catch {
+    notFound()
   }
 
-  // Fetch course from Supabase using the slug
-  const course = await getCourseBySlug(params.id)
   if (!course) notFound()
 
-  return (
-    <CourseDetailClient
-      course={course}
-      user={session.user}
-    />
-  )
+  return <CourseDetailClient course={course} />
 }

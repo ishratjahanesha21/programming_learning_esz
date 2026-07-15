@@ -1,23 +1,22 @@
 'use client'
-import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { useAuth } from '@/lib/auth-context'
 import { useAuthModal } from '@/lib/auth-modal-context'
-import type { Course } from '@/lib/data'
+import type { ApiCourse } from '@/lib/api'
 import styles from './CourseCard.module.css'
 
-interface Props { course: Course }
+interface Props { course: ApiCourse }
 
 export default function CourseCard({ course }: Props) {
-  const { data: session } = useSession()
+  const { user } = useAuth()
   const router = useRouter()
   const { open } = useAuthModal()
 
   const handleClick = () => {
-    if (session) {
-      router.push(`/courses/${course.id}`)
+    if (user) {
+      router.push(`/courses/${course.slug}`)
     } else {
-      // Open auth modal, and after login redirect to course page
-      open(`/courses/${course.id}`)
+      open(`/courses/${course.slug}`)
     }
   }
 
@@ -33,18 +32,17 @@ export default function CourseCard({ course }: Props) {
       {/* Banner */}
       <div
         className={styles.banner}
-        style={{ background: `linear-gradient(135deg, ${course.bannerFrom}, ${course.bannerTo})` }}
+        style={{ background: `linear-gradient(135deg, ${course.banner_from}, ${course.banner_to})` }}
       >
         <i className={`devicon-${course.devicon}-plain colored ${styles.devicon}`} aria-hidden="true" />
         <div
           className={styles.badge}
-          style={{ background: course.badgeBg, color: course.badgeColor }}
+          style={{ background: course.badge_bg, color: course.badge_color }}
         >
           {course.badge}
         </div>
 
-        {/* Lock overlay if not logged in */}
-        {!session && (
+        {!user && (
           <div className={styles.lockOverlay}>
             <span className={styles.lockIcon}>🔒</span>
             <span className={styles.lockText}>Sign in to view</span>
@@ -56,25 +54,24 @@ export default function CourseCard({ course }: Props) {
       <div className={styles.body}>
         <span
           className={styles.tag}
-          style={{ background: course.tagBg, color: course.tagColor }}
+          style={{ background: course.tag_bg, color: course.tag_color }}
         >
-          {course.tag}
+          {course.language}
         </span>
         <h3 className={styles.title}>{course.title}</h3>
-        <p className={styles.desc}>{course.desc}</p>
+        <p className={styles.desc}>{course.description}</p>
         <div className={styles.meta}>
-          <span>📚 {course.lessons} lessons</span>
-          <span>⏱ {course.hours} hrs</span>
+          <span>📚 {course.total_lessons} lessons</span>
+          <span>⏱ {course.total_hours} hrs</span>
           <span>⭐ {course.rating}</span>
         </div>
         <div className={styles.level}>
-          <span
-            className={styles.levelBadge}
-            data-level={course.level}
-          >
+          <span className={styles.levelBadge} data-level={course.level}>
             {course.level}
           </span>
-          <span className={styles.instructor}>by {course.instructor}</span>
+          {course.instructor && (
+            <span className={styles.instructor}>by {course.instructor}</span>
+          )}
         </div>
       </div>
     </div>

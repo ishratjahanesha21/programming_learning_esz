@@ -1,77 +1,56 @@
-import { auth } from '@/auth'
-import { redirect } from 'next/navigation'
-import { supabase } from '@/lib/supabase'
-import { getUserCertificates, getSearchHistory } from '@/lib/db'
+'use client'
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useAuth } from '@/lib/auth-context'
+import {
+  apiGetProfile, apiGetEnrollments, apiGetCertificates,
+  ApiProfile, ApiEnrollment, ApiCertificate,
+} from '@/lib/api'
 import ProfileClient from './ProfileClient'
 
-export default async function ProfilePage() {
-  const session = await auth()
-  if (!session) redirect('/login?callbackUrl=/profile')
+export default function ProfilePage() {
+  const { user, token, loading } = useAuth()
+  const router = useRouter()
+  const [profile, setProfile] = useState<ApiProfile | null>(null)
+  const [enrollments, setEnrollments] = useState<ApiEnrollment[]>([])
+  const [certificates, setCertificates] = useState<ApiCertificate[]>([])
+  const [loadingData, setLoadingData] = useState(true)
 
-  const userId = session.user.id
+  useEffect(() => {
+    if (!loading && !user) {
+      router.push('/login?callbackUrl=/profile')
+    }
+  }, [user, loading, router])
 
-  // ── Enrolled courses with course details ──────────────────
-  const { data: enrollments } = await supabase
-    .from('enrollments')
-    .select(`
-      enrolled_at,
-      completed_at,
-      courses (
-        id, slug, title, language, devicon,
-        banner_from, banner_to, tag_bg, tag_color,
-        total_lessons, total_hours, rating, level
-      )
-    `)
-    .eq('user_id', userId)
-    .order('enrolled_at', { ascending: false })
+  useEffect(() => {
+    if (!token) return
+    Promise.all([
+      apiGetProfile(token),
+      apiGetEnrollments(token),
+      apiGetCertificates(token),
+    ]).then(([p, e, c]) => {
+      setProfile(p)
+      setEnrollments(e)
+      setCertificates(c)
+    }).catch(() => {}).finally(() => setLoadingData(false))
+  }, [token])
 
-  // ── Progress percent per course ───────────────────────────
-  const { data: progressRows } = await supabase
-    .from('user_course_progress')
-    .select('course_id, completed_lessons, total_lessons, progress_percent')
-    .eq('user_id', userId)
-
-  const progressMap: Record<string, number> = {}
-  progressRows?.forEach((p: any) => {
-    progressMap[p.course_id] = Number(p.progress_percent ?? 0)
-  })
-
-  // ── Quiz summary ──────────────────────────────────────────
-  const { data: quizAttempts } = await supabase
-    .from('quiz_attempts')
-    .select('passed, score, attempted_at')
-    .eq('user_id', userId)
-
-  const totalQuizzes  = quizAttempts?.length ?? 0
-  const passedQuizzes = quizAttempts?.filter((q: any) => q.passed).length ?? 0
-
-  // ── Completed lessons total ───────────────────────────────
-  const { count: completedLessonsCount } = await supabase
-    .from('lesson_progress')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .eq('is_completed', true)
-
-  // ── Certificates & search history ────────────────────────
-  const certificates  = await getUserCertificates(userId)
-  const searchHistory = await getSearchHistory(userId)
-
-  const stats = {
-    enrolledCourses:  enrollments?.length ?? 0,
-    completedLessons: completedLessonsCount ?? 0,
-    certificates:     certificates.length,
-    quizzesPassed:    passedQuizzes,
-    totalQuizzes,
+  if (loading || loadingData || !profile) {
+    return <main style={{ padding: '4rem', textAlign: 'center' }}>Loading...</main>
   }
 
   return (
     <ProfileClient
-      user={session.user}
-      enrollments={enrollments ?? []}
-      progressMap={progressMap}
-      stats={stats}
+      user={profile.user}
+      enrollments={enrollments}
       certificates={certificates}
-      searchHistory={searchHistory}
+      stats={{
+        enrolledCourses: profile.enrolled_courses,
+        completedLessons: profile.completed_lessons,
+        certificates: profile.certificates,
+        quizzesPassed: profile.quizzes_passed,
+        totalQuizzes: profile.total_quizzes,
+      }}
     />
   )
 }

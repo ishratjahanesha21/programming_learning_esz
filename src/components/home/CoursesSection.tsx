@@ -1,11 +1,16 @@
 'use client'
-import { useEffect, useRef } from 'react'
-import { COURSES } from '@/lib/data'
+import { useEffect, useRef, useState } from 'react'
+import { apiListCourses, ApiCourse } from '@/lib/api'
 import CourseCard from '@/components/courses/CourseCard'
 import styles from './CoursesSection.module.css'
 
 export default function CoursesSection() {
   const ref = useRef<HTMLDivElement>(null)
+  const [courses, setCourses] = useState<ApiCourse[]>([])
+
+  useEffect(() => {
+    apiListCourses().then(setCourses).catch(() => {})
+  }, [])
 
   useEffect(() => {
     const obs = new IntersectionObserver(
@@ -14,7 +19,7 @@ export default function CoursesSection() {
     )
     ref.current?.querySelectorAll('.reveal').forEach((el) => obs.observe(el))
     return () => obs.disconnect()
-  }, [])
+  }, [courses])
 
   return (
     <section className={styles.section} id="courses" ref={ref}>
@@ -27,7 +32,7 @@ export default function CoursesSection() {
       </div>
 
       <div className={`${styles.grid} reveal`} style={{ transitionDelay: '0.1s' }}>
-        {COURSES.map((course) => (
+        {courses.map((course) => (
           <CourseCard key={course.id} course={course} />
         ))}
       </div>

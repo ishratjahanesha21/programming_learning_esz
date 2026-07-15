@@ -1,23 +1,12 @@
-import { auth } from '@/auth'
 import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 
-export default auth((req) => {
-  const { pathname } = req.nextUrl
-  const isLoggedIn   = !!req.auth
-
-  // Protect /courses/[id] and /profile
-  const protectedPaths = ['/profile']
-  const isProtected = protectedPaths.some((p) => pathname.startsWith(p))
-
-  if (isProtected && !isLoggedIn) {
-    const loginUrl = new URL('/login', req.nextUrl.origin)
-    loginUrl.searchParams.set('callbackUrl', pathname)
-    return NextResponse.redirect(loginUrl)
-  }
-
+// Auth is now handled client-side via JWT stored in localStorage.
+// This middleware is kept as a placeholder for future server-side checks.
+export function middleware(request: NextRequest) {
   return NextResponse.next()
-})
+}
 
 export const config = {
-  matcher: ['/profile/:path*', '/courses/:path*'],
+  matcher: ['/profile/:path*'],
 }

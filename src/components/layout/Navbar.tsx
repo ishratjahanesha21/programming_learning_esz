@@ -1,14 +1,13 @@
 'use client'
 import Link from 'next/link'
-import Image from 'next/image'
-import { useSession, signOut } from 'next-auth/react'
 import { useState } from 'react'
+import { useAuth } from '@/lib/auth-context'
 import { useAuthModal } from '@/lib/auth-modal-context'
 import styles from './Navbar.module.css'
 
 export default function Navbar() {
-  const { data: session } = useSession()
-  const { open }          = useAuthModal()
+  const { user, logout } = useAuth()
+  const { open } = useAuthModal()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
@@ -25,34 +24,24 @@ export default function Navbar() {
 
       <div className={styles.links}>
         <Link href="/?section=langs"   className={styles.link}>Tutorials</Link>
-        {/* <Link href="/compiler" className={styles.link}>Compiler</Link> */}
         <Link href="/?section=courses" className={styles.link}>Courses</Link>
         <Link href="/pricing"  className={styles.link}>Pricing</Link>
         <Link href="/?section=faq"     className={styles.link}>FAQ</Link>
       </div>
 
       <div className={styles.right}>
-        {session ? (
+        {user ? (
           <div className={styles.userMenu}>
             <button
               className={styles.avatarBtn}
               onClick={() => setUserMenuOpen(!userMenuOpen)}
               aria-label="User menu"
             >
-              {session.user?.image ? (
-                <Image
-                  src={session.user.image}
-                  alt={session.user.name ?? 'User'}
-                  width={32} height={32}
-                  className={styles.avatarImg}
-                />
-              ) : (
-                <div className={styles.avatarFallback}>
-                  {(session.user?.name ?? 'U')[0].toUpperCase()}
-                </div>
-              )}
+              <div className={styles.avatarFallback}>
+                {user.name[0].toUpperCase()}
+              </div>
               <span className={styles.userName}>
-                {session.user?.name?.split(' ')[0]}
+                {user.name.split(' ')[0]}
               </span>
               <span className={styles.chevron}>▾</span>
             </button>
@@ -60,8 +49,8 @@ export default function Navbar() {
             {userMenuOpen && (
               <div className={styles.dropdown}>
                 <div className={styles.dropdownHeader}>
-                  <p className={styles.dropdownName}>{session.user?.name}</p>
-                  <p className={styles.dropdownEmail}>{session.user?.email}</p>
+                  <p className={styles.dropdownName}>{user.name}</p>
+                  <p className={styles.dropdownEmail}>{user.email}</p>
                 </div>
                 <Link href="/profile" className={styles.dropdownItem}
                   onClick={() => setUserMenuOpen(false)}>
@@ -73,7 +62,7 @@ export default function Navbar() {
                 </Link>
                 <button
                   className={styles.dropdownItem}
-                  onClick={() => { setUserMenuOpen(false); signOut({ callbackUrl: '/' }) }}
+                  onClick={() => { setUserMenuOpen(false); logout() }}
                 >
                   🚪 Sign Out
                 </button>
@@ -119,7 +108,7 @@ export default function Navbar() {
             </Link>
           </div>
 
-          {!session && (
+          {!user && (
             <div className={styles.mobileAuth}>
               <button className="btn-ghost" onClick={() => { open(); setMobileMenuOpen(false) }}>
                 Log In
@@ -131,7 +120,7 @@ export default function Navbar() {
             </div>
           )}
 
-          {session && (
+          {user && (
             <div className={styles.mobileUserMenu}>
               <Link href="/profile" className={styles.mobileLink} onClick={handleMobileLinkClick}>
                 👤 My Profile
@@ -141,7 +130,7 @@ export default function Navbar() {
               </Link>
               <button
                 className={styles.mobileLink}
-                onClick={() => { setMobileMenuOpen(false); signOut({ callbackUrl: '/' }) }}
+                onClick={() => { setMobileMenuOpen(false); logout() }}
               >
                 🚪 Sign Out
               </button>
