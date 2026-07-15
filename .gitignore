@@ -4,3 +4,10 @@
 .env.development
 node_modules/
 .next/
+
+# Backend
+backend/venv/
+backend/__pycache__/
+backend/routers/__pycache__/
+backend/esz.db
+backend/.env

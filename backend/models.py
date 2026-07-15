@@ -17,9 +17,11 @@ class User(Base):
     id = Column(String, primary_key=True, default=gen_id)
     name = Column(String, nullable=False)
     email = Column(String, unique=True, nullable=False, index=True)
-    password_hash = Column(String, nullable=False)
+    password_hash = Column(String, nullable=True)
     role = Column(String, default="user")
     image = Column(String, nullable=True)
+    oauth_provider = Column(String, nullable=True)
+    oauth_id = Column(String, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     enrollments = relationship("Enrollment", back_populates="user")

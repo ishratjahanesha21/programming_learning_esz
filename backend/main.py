@@ -1,8 +1,11 @@
+from dotenv import load_dotenv
+load_dotenv()
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base, SessionLocal
 from models import Course, User
-from routers import auth, courses, lessons, profile, compile
+from routers import auth, courses, lessons, profile, compile, oauth
 from seed import seed_database
 
 app = FastAPI(title="Esz API", version="1.0.0")
@@ -34,6 +37,7 @@ app.include_router(courses.router)
 app.include_router(lessons.router)
 app.include_router(profile.router)
 app.include_router(compile.router)
+app.include_router(oauth.router)
 
 
 @app.get("/api/health")

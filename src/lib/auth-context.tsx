@@ -35,6 +35,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
+    // Check for OAuth callback token in URL
+    const params = new URLSearchParams(window.location.search);
+    const oauthToken = params.get("token");
+    if (oauthToken) {
+      localStorage.setItem(TOKEN_KEY, oauthToken);
+      // Clean URL
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
     const stored = localStorage.getItem(TOKEN_KEY);
     if (!stored) {
       setUser(null);

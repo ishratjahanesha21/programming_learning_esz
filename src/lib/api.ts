@@ -64,6 +64,16 @@ export async function apiGetMe(token: string) {
   return request<ApiUser>("/api/auth/me", { token });
 }
 
+// ── OAuth ─────────────────────────────────────────────────
+
+export function getGoogleAuthUrl() {
+  return `${API_BASE}/api/auth/google`;
+}
+
+export function getGithubAuthUrl() {
+  return `${API_BASE}/api/auth/github`;
+}
+
 // ── Courses ───────────────────────────────────────────────
 
 export interface ApiCourse {
